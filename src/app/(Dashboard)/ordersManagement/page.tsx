@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { redirect } from 'next/navigation';
@@ -32,9 +32,9 @@ interface OrderItem {
 interface Order {
   orderId: number;
   customer: {
-    userId: number;
+    userId: number | null;
     name: string;
-    email: string;
+    email: string | null;
   };
   totalPrice: number;
   status: 'pending' | 'confirmed' | 'delivered' | 'canceled';
@@ -58,15 +58,16 @@ const statusColors: Record<string, string> = {
   canceled: 'bg-rose-100 text-rose-800 border-rose-200',
 };
 
-// --- Helpers ---
 const formatCurrency = (amount: number) =>
-  `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MAD`;
+  `${Number(amount || 0).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} MAD`;
 
 export default function OrdersManagementPage() {
   const { session, loading } = useAuth();
   const { showToast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [allOrders, setAllOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -86,25 +87,24 @@ export default function OrdersManagementPage() {
     canceled: 0,
   });
 
-  const fetchAllOrdersForStats = async () => {
+  const fetchAllOrdersForStats = useCallback(async () => {
     try {
       const res = await fetch('/api/DashboardApi/orders?limit=9999');
       if (!res.ok) throw new Error();
       const data = await res.json();
-      const all = Array.isArray(data) ? data : data.orders;
-      setAllOrders(all);
+      const all: Order[] = Array.isArray(data) ? data : data.orders || [];
       const total = all.length;
-      const pending = all.filter((o: Order) => o.status === 'pending').length;
-      const confirmed = all.filter((o: Order) => o.status === 'confirmed').length;
-      const delivered = all.filter((o: Order) => o.status === 'delivered').length;
-      const canceled = all.filter((o: Order) => o.status === 'canceled').length;
+      const pending = all.filter((o) => o.status === 'pending').length;
+      const confirmed = all.filter((o) => o.status === 'confirmed').length;
+      const delivered = all.filter((o) => o.status === 'delivered').length;
+      const canceled = all.filter((o) => o.status === 'canceled').length;
       setStats({ total, pending, confirmed, delivered, canceled });
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     setIsLoading(true);
     try {
       const params = new URLSearchParams({
@@ -116,9 +116,9 @@ export default function OrdersManagementPage() {
       const res = await fetch(`/api/DashboardApi/orders?${params}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
-      const ordersList = Array.isArray(data) ? data : data.orders;
+      const ordersList: Order[] = Array.isArray(data) ? data : data.orders || [];
       setOrders(ordersList);
-      if (!Array.isArray(data)) {
+      if (!Array.isArray(data) && data.pagination?.totalPages) {
         setTotalPages(data.pagination.totalPages);
       }
     } catch {
@@ -126,7 +126,7 @@ export default function OrdersManagementPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [page, search, statusFilter, showToast]);
 
   useEffect(() => {
     if (!session && !loading) redirect('/login');
@@ -134,7 +134,7 @@ export default function OrdersManagementPage() {
       fetchAllOrdersForStats();
       fetchOrders();
     }
-  }, [session, loading, page, search, statusFilter]);
+  }, [session, loading, fetchAllOrdersForStats, fetchOrders]);
 
   const updateOrderStatus = async (orderId: number, newStatus: string) => {
     setUpdatingOrderId(orderId);
@@ -197,14 +197,12 @@ export default function OrdersManagementPage() {
     const pages: number[] = [];
     if (totalPages <= 5) {
       for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else if (page <= 3) {
+      for (let i = 1; i <= 5; i++) pages.push(i);
+    } else if (page >= totalPages - 2) {
+      for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i);
     } else {
-      if (page <= 3) {
-        for (let i = 1; i <= 5; i++) pages.push(i);
-      } else if (page >= totalPages - 2) {
-        for (let i = totalPages - 4; i <= totalPages; i++) pages.push(i);
-      } else {
-        for (let i = page - 2; i <= page + 2; i++) pages.push(i);
-      }
+      for (let i = page - 2; i <= page + 2; i++) pages.push(i);
     }
     return pages;
   };
@@ -226,12 +224,14 @@ export default function OrdersManagementPage() {
             </p>
             <div className="flex justify-end gap-3">
               <button
+                type="button"
                 onClick={() => setConfirmDialog({ isOpen: false, orderId: null })}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirmDelete}
                 className="px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 rounded-lg shadow-md transition"
               >
@@ -272,7 +272,10 @@ export default function OrdersManagementPage() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="Order ID or customer name..."
                   className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-300 focus:border-amber-300 transition bg-white/50"
                 />
@@ -284,7 +287,10 @@ export default function OrdersManagementPage() {
               <div className="relative">
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full pl-4 pr-10 py-2 border border-slate-200 rounded-xl text-sm bg-white/50 focus:ring-2 focus:ring-amber-300 focus:border-amber-300 appearance-none"
                 >
                   <option value="all">All status</option>
@@ -305,7 +311,7 @@ export default function OrdersManagementPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-gradient-to-r from-slate-50 to-slate-100/80">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-10"></th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider w-10" />
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">#</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Customer</th>
                   <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase tracking-wider">Contact</th>
@@ -321,6 +327,7 @@ export default function OrdersManagementPage() {
                     <tr className="hover:bg-amber-50/30 transition-colors group">
                       <td className="px-6 py-4">
                         <button
+                          type="button"
                           onClick={() => toggleExpand(order.orderId)}
                           className="text-slate-400 hover:text-amber-600 transition"
                         >
@@ -335,18 +342,31 @@ export default function OrdersManagementPage() {
                         {getOrderNumber(idx)}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="font-semibold text-slate-800">{order.customer.name}</div>
+                        <div className="font-semibold text-slate-800">
+                          {order.customer?.name || 'Guest Customer'}
+                        </div>
+                        {!order.customer?.userId && (
+                          <span className="text-[11px] text-slate-400">Guest</span>
+                        )}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="text-slate-600 text-sm">{order.customer.email}</div>
+                        <div className="text-slate-600 text-sm">
+                          {order.customer?.email || order.shippingPhone || 'No contact'}
+                        </div>
                       </td>
-                      <td className="px-6 py-4 font-bold text-slate-800">{formatCurrency(order.totalPrice)}</td>
+                      <td className="px-6 py-4 font-bold text-slate-800">
+                        {formatCurrency(order.totalPrice)}
+                      </td>
                       <td className="px-6 py-4">
-                        <span className={`inline-block px-2.5 py-1 text-xs font-semibold rounded-full border ${statusColors[order.status]}`}>
+                        <span
+                          className={`inline-block px-2.5 py-1 text-xs font-semibold rounded-full border ${statusColors[order.status]}`}
+                        >
                           {statusLabels[order.status]}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-slate-500 text-sm">{new Date(order.createdAt).toLocaleDateString()}</td>
+                      <td className="px-6 py-4 text-slate-500 text-sm">
+                        {new Date(order.createdAt).toLocaleDateString()}
+                      </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <select
@@ -361,6 +381,7 @@ export default function OrdersManagementPage() {
                             <option value="canceled">Canceled</option>
                           </select>
                           <button
+                            type="button"
                             onClick={() => openConfirmDialog(order.orderId)}
                             className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition"
                             title="Delete order"
@@ -374,7 +395,6 @@ export default function OrdersManagementPage() {
                       <tr className="bg-slate-50/50">
                         <td colSpan={8} className="px-6 py-4">
                           <div className="space-y-4">
-                            {/* Shipping Information */}
                             {(order.shippingAddress || order.shippingPhone) && (
                               <div className="bg-white/50 rounded-xl p-4 border border-slate-100">
                                 <h4 className="font-semibold text-slate-700 flex items-center gap-2 mb-2">
@@ -383,17 +403,18 @@ export default function OrdersManagementPage() {
                                 </h4>
                                 {order.shippingAddress && (
                                   <p className="text-sm text-slate-600">
-                                    <span className="font-medium">Address:</span> {order.shippingAddress}
+                                    <span className="font-medium">Address:</span>{' '}
+                                    {order.shippingAddress}
                                   </p>
                                 )}
                                 {order.shippingPhone && (
                                   <p className="text-sm text-slate-600">
-                                    <span className="font-medium">Phone:</span> {order.shippingPhone}
+                                    <span className="font-medium">Phone:</span>{' '}
+                                    {order.shippingPhone}
                                   </p>
                                 )}
                               </div>
                             )}
-                            {/* Order Items */}
                             <h4 className="font-semibold text-slate-700 flex items-center gap-2">
                               <span className="w-1 h-5 bg-amber-500 rounded-full" />
                               Order Items
@@ -417,13 +438,18 @@ export default function OrdersManagementPage() {
                                       />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                      <h5 className="font-medium text-slate-800 text-sm line-clamp-1">{item.productName}</h5>
+                                      <h5 className="font-medium text-slate-800 text-sm line-clamp-1">
+                                        {item.productName}
+                                      </h5>
                                       <div className="flex justify-between items-center mt-1">
                                         <span className="text-xs text-slate-500">
-                                          {item.quantity} × {formatCurrency(item.priceAtPurchase)}
+                                          {item.quantity} ×{' '}
+                                          {formatCurrency(item.priceAtPurchase)}
                                         </span>
                                         <span className="font-bold text-slate-800 text-sm">
-                                          {formatCurrency(item.quantity * item.priceAtPurchase)}
+                                          {formatCurrency(
+                                            item.quantity * item.priceAtPurchase
+                                          )}
                                         </span>
                                       </div>
                                     </div>
@@ -448,7 +474,6 @@ export default function OrdersManagementPage() {
             </table>
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 px-6 py-4 border-t border-slate-100 bg-slate-50/50">
               <div className="text-sm text-slate-500">
@@ -456,6 +481,7 @@ export default function OrdersManagementPage() {
               </div>
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm"
@@ -464,6 +490,7 @@ export default function OrdersManagementPage() {
                 </button>
                 {getPageNumbers().map((pageNum) => (
                   <button
+                    type="button"
                     key={pageNum}
                     onClick={() => setPage(pageNum)}
                     className={`w-8 h-8 rounded-lg text-sm transition ${
@@ -476,6 +503,7 @@ export default function OrdersManagementPage() {
                   </button>
                 ))}
                 <button
+                  type="button"
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition text-sm"
@@ -491,8 +519,17 @@ export default function OrdersManagementPage() {
   );
 }
 
-// StatCard component
-function StatCard({ title, value, icon: Icon, color }: { title: string; value: number; icon: React.ElementType; color: string }) {
+function StatCard({
+  title,
+  value,
+  icon: Icon,
+  color,
+}: {
+  title: string;
+  value: number;
+  icon: React.ElementType;
+  color: string;
+}) {
   const colorMap: Record<string, string> = {
     indigo: 'from-indigo-500 to-indigo-600',
     amber: 'from-amber-500 to-amber-600',
@@ -507,7 +544,9 @@ function StatCard({ title, value, icon: Icon, color }: { title: string; value: n
           <p className="text-slate-500 text-xs font-medium uppercase tracking-wide">{title}</p>
           <p className="text-2xl font-bold text-slate-800 mt-1">{value}</p>
         </div>
-        <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${colorMap[color]} shadow-lg flex items-center justify-center text-white group-hover:scale-110 transition-transform duration-200`}>
+        <div
+          className={`w-10 h-10 rounded-xl bg-gradient-to-br ${colorMap[color]} shadow-lg flex items-center justify-center text-white group-hover:scale-110 transition-transform duration-200`}
+        >
           <Icon className="w-5 h-5" />
         </div>
       </div>

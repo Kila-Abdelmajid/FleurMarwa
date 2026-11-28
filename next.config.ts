@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
   /* ── Performance ── */
   images: {
     formats: ['image/avif', 'image/webp'],
+    qualities: [70, 75, 90],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     minimumCacheTTL: 60 * 60 * 24 * 7, // 7 days
   },

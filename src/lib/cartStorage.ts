@@ -1,6 +1,6 @@
 // lib/cartStorage.ts
 export interface CartItem {
-  id: number;          // temporary client-side id (Date.now())
+  id: number; // temporary client-side id
   productId: number;
   name: string;
   price: number;
@@ -16,7 +16,8 @@ export function getGuestCart(): CartItem[] {
   const stored = localStorage.getItem(STORAGE_KEY);
   if (!stored) return [];
   try {
-    return JSON.parse(stored);
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -34,12 +35,12 @@ export function clearGuestCart() {
 
 export function addToGuestCart(product: Omit<CartItem, 'id' | 'quantity'>) {
   const cart = getGuestCart();
-  const existing = cart.find(item => item.productId === product.productId);
+  const existing = cart.find((item) => item.productId === product.productId);
   if (existing) {
     existing.quantity += 1;
   } else {
     cart.push({
-      id: Date.now(),
+      id: Date.now() + Math.floor(Math.random() * 1000),
       productId: product.productId,
       name: product.name,
       price: product.price,
@@ -54,7 +55,7 @@ export function addToGuestCart(product: Omit<CartItem, 'id' | 'quantity'>) {
 
 export function updateGuestCartQuantity(productId: number, quantity: number) {
   const cart = getGuestCart();
-  const item = cart.find(i => i.productId === productId);
+  const item = cart.find((i) => i.productId === productId);
   if (item) {
     item.quantity = quantity;
     if (item.quantity <= 0) {
@@ -66,7 +67,7 @@ export function updateGuestCartQuantity(productId: number, quantity: number) {
 }
 
 export function removeFromGuestCart(productId: number) {
-  const cart = getGuestCart().filter(i => i.productId !== productId);
+  const cart = getGuestCart().filter((i) => i.productId !== productId);
   saveGuestCart(cart);
   return cart;
 }

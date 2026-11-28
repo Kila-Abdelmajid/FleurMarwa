@@ -1,48 +1,107 @@
-// middleware.ts (في جذر المشروع، خارج مجلد app)
+// proxy.ts (في جذر المشروع، أو src/proxy.ts)
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 
-const secretKey = process.env.JWT_SECRET || 'your-secret-key';
-const key = new TextEncoder().encode(secretKey);
+const ADMIN_PREFIXES = [
+  '/Dashboard',
+  '/productsManagement',
+  '/ordersManagement',
+  '/categoriesManagement',
+  '/messagesManagement',
+  '/usersManagement',
+  '/clientReviewsManagement',
+  '/profileManagement',
+];
+
+const USER_AUTH_PREFIXES = ['/profile'];
+
+const PUBLIC_OR_CLIENT_PREFIXES = ['/', '/categories', '/product'];
+
+function getJwtKey(): Uint8Array | null {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 32) return null;
+  return new TextEncoder().encode(secret);
+}
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 export async function proxy(request: NextRequest) {
-  const token = request.cookies.get('session')?.value;
   const { pathname } = request.nextUrl;
+  const token = request.cookies.get('session')?.value;
 
-  // المسارات المحمية
-  const adminRoutes = ['/Dashboard','/productsManagement','/ordersManagement','/categoriesManagement','/messagesManagement','/usersManagement','/clientReviewsManagement'];
-  const isAdminRoute = adminRoutes.some(route => pathname.startsWith(route));
-  const userPages = ['/profile', '/orders', '/cart'];
-  const isUserPage = userPages.some(page => pathname === page);
+  const isAdminRoute = matchesPrefix(pathname, ADMIN_PREFIXES);
+  const isUserAuthRoute = matchesPrefix(pathname, USER_AUTH_PREFIXES);
+  const isClientStorefrontRoute =
+    pathname === '/' ||
+    matchesPrefix(
+      pathname,
+      PUBLIC_OR_CLIENT_PREFIXES.filter((p) => p !== '/')
+    );
 
-  // الصفحات العمومية لا تحتاج حماية
-  if (!isAdminRoute && !isUserPage) {
-    return NextResponse.next();
-  }
-
-  // إذا لم يكن هناك توكن، التوجيه إلى تسجيل الدخول
-  if (!token) {
-    const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('callbackUrl', pathname);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  // التحقق من صحة التوكن (هنا token مؤكد أنه string)
-  try {
-    const { payload } = await jwtVerify(token, key);
-    if (isAdminRoute && payload.role !== 'admin') {
-      return NextResponse.redirect(new URL('/', request.url));
+  // Ila kayn token w admin connecté، ma y-kounch 3ndou accès l ay route machi dyal admin
+  if (token) {
+    const key = getJwtKey();
+    if (!key) {
+      return NextResponse.redirect(new URL('/login', request.url));
     }
+
+    try {
+      const { payload } = await jwtVerify(token, key);
+      if (payload.role === 'admin' && !isAdminRoute) {
+        return NextResponse.redirect(new URL('/Dashboard', request.url));
+      }
+    } catch {
+      if (isAdminRoute || isUserAuthRoute) {
+        const loginUrl = new URL('/login', request.url);
+        loginUrl.searchParams.set('callbackUrl', pathname);
+        return NextResponse.redirect(loginUrl);
+      }
+      return NextResponse.next();
+    }
+  }
+
+  // Pages public/client (/, /categories/[slug], /product/[id]) ma kay-bghi-wch login l user 3adi
+  if (!isAdminRoute && !isUserAuthRoute && isClientStorefrontRoute) {
     return NextResponse.next();
-  } catch {
-    const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('callbackUrl', pathname); // Ta hna f l-error d token
-    return NextResponse.redirect(loginUrl);  }
+  }
+
+  // Pages dyal admin w /profile khasshom session token
+  if (isAdminRoute || isUserAuthRoute) {
+    if (!token) {
+      const loginUrl = new URL('/login', request.url);
+      loginUrl.searchParams.set('callbackUrl', pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+
+    const key = getJwtKey();
+    if (!key) {
+      return NextResponse.redirect(new URL('/login', request.url));
+    }
+
+    try {
+      const { payload } = await jwtVerify(token, key);
+      if (isAdminRoute && payload.role !== 'admin') {
+        return NextResponse.redirect(new URL('/', request.url));
+      }
+      return NextResponse.next();
+    } catch {
+      const loginUrl = new URL('/login', request.url);
+      loginUrl.searchParams.set('callbackUrl', pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {
   matcher: [
+    '/',
     '/Dashboard/:path*',
     '/productsManagement/:path*',
     '/ordersManagement/:path*',
@@ -50,7 +109,9 @@ export const config = {
     '/messagesManagement/:path*',
     '/usersManagement/:path*',
     '/clientReviewsManagement/:path*',
-    '/profile',
-    '/cart',
+    '/profileManagement/:path*',
+    '/profile/:path*',
+    '/categories/:path*',
+    '/product/:path*',
   ],
 };

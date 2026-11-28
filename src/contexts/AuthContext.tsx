@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 
 type Session = {
   userId: number;
+  
   role: 'admin' | 'user';
 };
 

@@ -59,7 +59,6 @@ export default function Header() {
         if (section) {
           const rect = section.getBoundingClientRect();
           if (rect.top <= 120) {
-            // ✅ التعديل 1: نحفظو غير الـ Hash باش يطابق مع URL
             setActiveHash(`#${sections[i].id}`);
             return;
           }
@@ -72,11 +71,10 @@ export default function Header() {
     if (closeMenu) setMobileMenuOpen(false);
     isNavigatingRef.current = true;
     
-    // ✅ التعديل 2: نقلبو بـ includes حيت الـ path كيبدا بـ /
     if (path.includes("#")) {
       const hashIndex = path.indexOf("#");
-      const hash = path.substring(hashIndex); // كتعطينا "#shop"
-      const elementId = hash.slice(1); // كتعطينا "shop"
+      const hash = path.substring(hashIndex); 
+      const elementId = hash.slice(1); 
       const element = document.getElementById(elementId);
       
       if (element) {
@@ -87,7 +85,6 @@ export default function Header() {
           isNavigatingRef.current = false;
         }, 600);
       } else {
-        // يلا كنا ف صفحة أخرى وبغينا نمشيو للـ home عاد نهبطو لـ shop
         router.push(path);
         setActiveHash(hash);
         setTimeout(() => {
@@ -131,7 +128,6 @@ export default function Header() {
       isNavigatingRef.current = false;
     };
     window.addEventListener("hashchange", handleHashChange);
-    // ✅ قراءة الـ Hash ف الـ Load الأول باش يلا دخل لـ الرابط نيشان يتعلم
     handleHashChange();
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
@@ -165,7 +161,6 @@ export default function Header() {
     return () => window.removeEventListener('cart-updated', fetchCartCount);
   }, [session]);
 
-  // ✅ التعديل 3: إصلاح دالة isActive باش تخدم مزيان مع الروابط لي فيهم #
   const isActive = (path: string) => {
     if (path === "/") {
       return pathname === "/" && (!activeHash || activeHash === "");

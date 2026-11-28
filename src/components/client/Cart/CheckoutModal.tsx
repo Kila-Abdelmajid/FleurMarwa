@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/hooks/useAuth';
+import * as cartStorage from '@/lib/cartStorage';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -20,7 +21,13 @@ interface UserProfile {
   phone: string | null;
 }
 
-export default function CheckoutModal({ isOpen, onClose, onSuccess, subtotal, itemsCount }: CheckoutModalProps) {
+export default function CheckoutModal({
+  isOpen,
+  onClose,
+  onSuccess,
+  subtotal,
+  itemsCount,
+}: CheckoutModalProps) {
   const { session } = useAuth();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -33,19 +40,23 @@ export default function CheckoutModal({ isOpen, onClose, onSuccess, subtotal, it
     notes: '',
   });
 
-  // Fetch user profile when modal opens and user is logged in
+  const userId = session?.userId ?? null;
+  const profileLoadedForUserRef = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!isOpen || !session) return;
+    if (!isOpen || !userId) return;
+    if (profileLoadedForUserRef.current === userId) return;
 
     const fetchUserProfile = async () => {
       try {
         const res = await fetch('/api/auth/users');
         if (!res.ok) throw new Error();
         const data: UserProfile = await res.json();
-        setFormData(prev => ({
+        profileLoadedForUserRef.current = userId;
+        setFormData((prev) => ({
           ...prev,
-          fullName: `${data.firstName} ${data.lastName}`.trim(),
-          email: data.email,
+          fullName: `${data.firstName ?? ''} ${data.lastName ?? ''}`.trim(),
+          email: data.email ?? '',
           phone: data.phone || '',
         }));
       } catch (err) {
@@ -54,35 +65,63 @@ export default function CheckoutModal({ isOpen, onClose, onSuccess, subtotal, it
     };
 
     fetchUserProfile();
-  }, [isOpen, session]);
+  }, [isOpen, userId]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.address.trim() || !formData.city.trim()) {
-      showToast('Please fill in your shipping address', 'error');
+
+    if (
+      !formData.fullName.trim() ||
+      !formData.phone.trim() ||
+      !formData.address.trim() ||
+      !formData.city.trim()
+    ) {
+      showToast('Please fill in your name, phone, address, and city', 'error');
       return;
     }
+
+    const guestItems = !userId
+      ? cartStorage.getGuestCart().map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+        }))
+      : [];
+
+    if (!userId && guestItems.length === 0) {
+      showToast('Your cart is empty', 'error');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch('/api/ClientApi/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          shippingAddress: `${formData.address}, ${formData.city}`,
-          shippingPhone: formData.phone,
+          customerName: formData.fullName.trim(),
+          customerEmail: formData.email.trim(),
+          shippingAddress: `${formData.address.trim()}, ${formData.city.trim()}`,
+          shippingPhone: formData.phone.trim(),
+          items: !userId ? guestItems : undefined,
         }),
       });
+
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error || 'Failed to place order');
+
+      if (!userId) {
+        cartStorage.clearGuestCart();
+      }
+
       showToast('Order placed successfully!', 'success');
-      onSuccess(); // refresh cart / close drawer
+      onSuccess();
       onClose();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Checkout failed', 'error');
     } finally {
       setLoading(false);
     }
@@ -100,20 +139,22 @@ export default function CheckoutModal({ isOpen, onClose, onSuccess, subtotal, it
               Checkout
             </h2>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
             <XMarkIcon className="w-6 h-6" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           <div>
-            <label className="block text-sm font-medium text-slate-700">Full name</label>
+            <label className="block text-sm font-medium text-slate-700">Full name *</label>
             <input
               type="text"
               name="fullName"
               value={formData.fullName}
-              disabled
-              className="w-full mt-1 px-4 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-600"
+              onChange={handleChange}
+              required
+              placeholder="Your full name"
+              className="w-full mt-1 px-4 py-2 bg-white/50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-300"
             />
           </div>
           <div>
@@ -122,12 +163,13 @@ export default function CheckoutModal({ isOpen, onClose, onSuccess, subtotal, it
               type="email"
               name="email"
               value={formData.email}
-              disabled
-              className="w-full mt-1 px-4 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-600"
+              onChange={handleChange}
+              placeholder="you@example.com"
+              className="w-full mt-1 px-4 py-2 bg-white/50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-300"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700">Phone</label>
+            <label className="block text-sm font-medium text-slate-700">Phone *</label>
             <input
               type="tel"
               name="phone"
@@ -168,7 +210,6 @@ export default function CheckoutModal({ isOpen, onClose, onSuccess, subtotal, it
               <span>Subtotal ({itemsCount} items)</span>
               <span className="font-semibold">{subtotal.toFixed(2)} MAD</span>
             </div>
-           
           </div>
 
           <div className="flex justify-end gap-3 pt-2">

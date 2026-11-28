@@ -23,8 +23,8 @@ export async function POST(req: Request) {
 
     const hashedPassword = await bcrypt.hash(password, 12);
     await sql`
-      INSERT INTO users (firstname, lastname, email, password, is_verified)
-      VALUES (${firstName}, ${lastName}, ${email}, ${hashedPassword}, false)
+      INSERT INTO users (firstname, lastname, email, password)
+      VALUES (${firstName}, ${lastName}, ${email}, ${hashedPassword})
     `;
     // No session created – user must verify email via OTP
     return NextResponse.json({ success: true, message: "User created, please verify email" }, { status: 201 });
