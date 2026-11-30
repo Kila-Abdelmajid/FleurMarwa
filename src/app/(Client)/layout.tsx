@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "../globals.css";
 import Header from "@/components/client/Header/Header";
 import Footer from "@/components/client/Footer/Footer";
@@ -11,8 +10,10 @@ import FloatingMenu from "@/components/client/FloatingMenu";
 
 
 export const metadata: Metadata = {
-  
-  title: "Fleur Marwa",
+  title: {
+    default: "Fleur Marwa",
+    template: "%s | Fleur Marwa",
+  },
   description: "Shop the best products with style.",
 };
 
