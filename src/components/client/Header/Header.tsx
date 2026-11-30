@@ -310,7 +310,7 @@ export default function Header() {
               })}
             </nav>
 
-            <div className="p-5 border-t border-slate-100 space-y-3">
+            <div className="p-2 border-t border-slate-100 space-y-3">
               <button
                 onClick={() => {
                   if (isLoggedIn) router.push("/profile");
