@@ -6,7 +6,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import FloatingMenu from "@/components/client/FloatingMenu";
-
+import { Analytics } from "@vercel/analytics/next"
 
 
 export const metadata: Metadata = {
@@ -38,6 +38,7 @@ export default function RootLayout({
       </FavoritesProvider>
     </ToastProvider>
     </AuthProvider>
+    <Analytics />
       </body>
     </html>
   );
