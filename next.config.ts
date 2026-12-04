@@ -2,16 +2,13 @@ import type { NextConfig } from 'next'
 
 const isDev = process.env.NODE_ENV === 'development'
 
-module.exports = {
-  allowedDevOrigins: ['192.168.56.1', 'localhost', '4kbc18sg-3000.uks1.devtunnels.ms', ],
-}
 const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self'${isDev ? " 'unsafe-eval'" : ''};
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   font-src 'self' https://fonts.gstatic.com;
   img-src 'self' data: blob: https:;
-  connect-src 'self';
+  connect-src 'self' https://*.supabase.co;
   object-src 'none';
   base-uri 'self';
   form-action 'self';
@@ -29,6 +26,8 @@ const securityHeaders = [
 ]
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ['192.168.56.1', 'localhost', '4kbc18sg-3000.uks1.devtunnels.ms'],
+
   /* ── Security ── */
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
@@ -36,6 +35,13 @@ const nextConfig: NextConfig = {
 
   /* ── Performance ── */
   images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'irdbtpyymjfmhlggabgc.supabase.co',
+        pathname: '/storage/v1/object/public/**',
+      },
+    ],
     formats: ['image/avif', 'image/webp'],
     qualities: [70, 75, 90],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
@@ -47,9 +53,7 @@ const nextConfig: NextConfig = {
 
   experimental: {
     optimizePackageImports: ['lucide-react'],
-    
   },
-  
 }
 
 export default nextConfig
