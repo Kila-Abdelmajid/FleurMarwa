@@ -233,7 +233,8 @@ export default function OrderPrint({ order }: { order: Order }) {
 
             <!-- Footer with brand message -->
             <div class="text-center text-xs text-amber-600/70 border-t border-amber-100 pt-6 pb-8 px-6">
-              <p class="font-serif italic">Fleur Marwa – 123 Rue des Roses, Marrakech 40000, Morocco – contact@fleurmarwa.com</p>
+              <p class="font-serif italic">Fleur Marwa – à côté de Salon AL AMIRATE, Av Mohamed Bahnini,
+Essaouira 44000, Morocco – fleurmarwa038@gmail.com</p>
               <p class="mt-1 text-amber-500">Thank you for choosing Fleur Marwa – Nature’s elegance delivered.</p>
             </div>
           </div>
