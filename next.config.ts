@@ -4,11 +4,12 @@ const isDev = process.env.NODE_ENV === 'development'
 
 const ContentSecurityPolicy = `
   default-src 'self';
-  script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''};
-  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-  font-src 'self' https://fonts.gstatic.com;
+  script-src 'self' 'unsafe-inline' https://client.crisp.chat https://settings.crisp.chat${isDev ? " 'unsafe-eval'" : ''};
+  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://client.crisp.chat;
+  font-src 'self' https://fonts.gstatic.com https://client.crisp.chat;
   img-src 'self' data: blob: https:;
-  connect-src 'self' https://*.supabase.co;
+  connect-src 'self' https://*.supabase.co https://client.crisp.chat https://*.crisp.chat wss://client.relay.crisp.chat wss://*.relay.crisp.chat;
+  frame-src 'self' https://game.crisp.chat https://client.crisp.chat;
   object-src 'none';
   base-uri 'self';
   form-action 'self';
