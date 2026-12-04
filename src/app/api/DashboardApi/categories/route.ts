@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import sql from '@/lib/db';
-import { writeFile, mkdir, unlink } from 'fs/promises';
-import path from 'path';
 import { getSession } from '@/lib/auth';
+import { uploadMediaToSupabase } from '@/lib/uploadMedia';
 
 // GET active categories (not deleted)
 export async function GET() {
@@ -45,20 +44,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Slug already exists' }, { status: 400 });
     }
 
-    let imagePath: string | null = null;
+    let imageUrl: string | null = null;
     if (imageFile && imageFile.size > 0) {
-      const uploadDir = path.join(process.cwd(), 'public/uploads/categories');
-      await mkdir(uploadDir, { recursive: true });
-      const ext = path.extname(imageFile.name);
-      const filename = `${Date.now()}-${Math.random().toString(36).substr(2, 8)}${ext}`;
-      const buffer = Buffer.from(await imageFile.arrayBuffer());
-      await writeFile(path.join(uploadDir, filename), buffer);
-      imagePath = `/uploads/categories/${filename}`;
+      imageUrl = await uploadMediaToSupabase(imageFile, 'categories');
     }
 
     const result = await sql`
       INSERT INTO categories (categoryname, slug, categoryimage, userid)
-      VALUES (${name}, ${slug}, ${imagePath}, ${userId})
+      VALUES (${name}, ${slug}, ${imageUrl}, ${userId})
       RETURNING categoryid as id
     `;
     return NextResponse.json({ success: true, id: result[0].id }, { status: 201 });
@@ -93,28 +86,15 @@ export async function PUT(request: Request) {
     `;
     if (existing.length > 0) return NextResponse.json({ error: 'Slug already used' }, { status: 400 });
 
-    let imagePath: string | null | undefined = undefined;
+    let imageUrl: string | undefined = undefined;
     if (imageFile && imageFile.size > 0) {
-      const uploadDir = path.join(process.cwd(), 'public/uploads/categories');
-      await mkdir(uploadDir, { recursive: true });
-      const ext = path.extname(imageFile.name);
-      const filename = `${Date.now()}-${Math.random().toString(36).substr(2, 8)}${ext}`;
-      const buffer = Buffer.from(await imageFile.arrayBuffer());
-      await writeFile(path.join(uploadDir, filename), buffer);
-      imagePath = `/uploads/categories/${filename}`;
-
-      // Delete old image file
-      const old = await sql`SELECT categoryimage FROM categories WHERE categoryid = ${parseInt(id)}`;
-      if (old[0]?.categoryimage) {
-        const oldPath = path.join(process.cwd(), 'public', old[0].categoryimage);
-        try { await unlink(oldPath); } catch { /* ignore */ }
-      }
+      imageUrl = await uploadMediaToSupabase(imageFile, 'categories');
     }
 
-    if (imagePath !== undefined) {
+    if (imageUrl !== undefined) {
       await sql`
         UPDATE categories
-        SET categoryname = ${name}, slug = ${slug}, categoryimage = ${imagePath}
+        SET categoryname = ${name}, slug = ${slug}, categoryimage = ${imageUrl}
         WHERE categoryid = ${parseInt(id)} AND userid = ${userId} AND is_deleted = false
       `;
     } else {

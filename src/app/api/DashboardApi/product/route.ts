@@ -1,23 +1,18 @@
 import { NextResponse } from 'next/server';
 import sql from '@/lib/db';
-import { writeFile, mkdir, unlink } from 'fs/promises';
-import path from 'path';
 import { getSession } from '@/lib/auth';
-
-
-
-
+import { uploadMediaToSupabase } from '@/lib/uploadMedia';
 
 // --- POST: إضافة منتج جديد ---
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
 
-     const session = await getSession();
-      if (!session) {
-        return NextResponse.json({ error: "Unauthorized – no session" }, { status: 401 });
-      }
-      const userId = session.userId;
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized – no session" }, { status: 401 });
+    }
+    const userId = session.userId;
 
     // 1. الحقول النصية
     const name = formData.get('name') as string;
@@ -33,24 +28,17 @@ export async function POST(request: Request) {
     }
 
     // 2. الصورة الرئيسية (إجبارية)
-    const mainImage = formData.get('mainImage') as File;
-    if (!mainImage) {
-      return NextResponse.json({ error: ' the main image is required' }, { status: 400 });
+    const mainImage = formData.get('mainImage') as File | null;
+    if (!mainImage || mainImage.size === 0) {
+      return NextResponse.json({ error: 'the main image is required' }, { status: 400 });
     }
 
-    // حفظ الملف
-    const uploadDir = path.join(process.cwd(), 'public/uploads/products');
-    await mkdir(uploadDir, { recursive: true });
-    const uniqueName = `${Date.now()}-${mainImage.name.replace(/\s/g, '')}`;
-    const buffer = Buffer.from(await mainImage.arrayBuffer());
-    await writeFile(path.join(uploadDir, uniqueName), buffer);
-    const mainImageUrl = `/uploads/products/${uniqueName}`;
+    const mainImageUrl = await uploadMediaToSupabase(mainImage, 'products');
 
     // 3. إدراج المنتج
     const result = await sql`
       INSERT INTO products (productname, description, price, "oldprice", stock, categoryid, productimage, isnew, userid)
       VALUES (${name}, ${description}, ${price}, ${oldPrice}, ${stock}, ${categoryId}, ${mainImageUrl}, true, ${userId})
-      
       RETURNING productid
     `;
     const productId = result[0].productid;
@@ -58,11 +46,8 @@ export async function POST(request: Request) {
     // 4. الصور الإضافية
     const additionalFiles = formData.getAll('additionalImages') as File[];
     for (const file of additionalFiles) {
-      if (file.size > 0) {
-        const uniqueAdd = `${Date.now()}-${file.name.replace(/\s/g, '')}`;
-        const addBuffer = Buffer.from(await file.arrayBuffer());
-        await writeFile(path.join(uploadDir, uniqueAdd), addBuffer);
-        const addUrl = `/uploads/products/${uniqueAdd}`;
+      if (file && file.size > 0) {
+        const addUrl = await uploadMediaToSupabase(file, 'products');
         await sql`
           INSERT INTO productimages (productid, imagepath)
           VALUES (${productId}, ${addUrl})
@@ -80,13 +65,11 @@ export async function POST(request: Request) {
 // --- PUT: تحديث منتج ---
 export async function PUT(request: Request) {
   try {
-
-
-     const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized , no session" }, { status: 401 });
-  }
-  const userId = session.userId;
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized , no session" }, { status: 401 });
+    }
+    const userId = session.userId;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -105,7 +88,7 @@ export async function PUT(request: Request) {
     const stock = parseInt(formData.get('stock') as string);
 
     if (!name || !categoryId || !price || !stock) {
-      return NextResponse.json({ error:'all fields are required' }, { status: 400 });
+      return NextResponse.json({ error: 'all fields are required' }, { status: 400 });
     }
 
     // 1. تحديث المعلومات الأساسية في جدول products
@@ -118,35 +101,25 @@ export async function PUT(request: Request) {
         "oldprice" = ${oldPrice},
         stock = ${stock},
         categoryid = ${categoryId}
-      WHERE productid = ${parseInt(id)} 
+      WHERE productid = ${parseInt(id)}
     `;
 
     // 2. معالجة الصورة الرئيسية الجديدة (إذا رفع المستخدم ملف)
     const newMainImage = formData.get('mainImage') as File | null;
     if (newMainImage && newMainImage.size > 0) {
-      const uploadDir = path.join(process.cwd(), 'public/uploads/products');
-      await mkdir(uploadDir, { recursive: true });
-      const uniqueName = `${Date.now()}-${newMainImage.name.replace(/\s/g, '')}`;
-      const buffer = Buffer.from(await newMainImage.arrayBuffer());
-      await writeFile(path.join(uploadDir, uniqueName), buffer);
-      const imageUrl = `/uploads/products/${uniqueName}`;
-
+      const imageUrl = await uploadMediaToSupabase(newMainImage, 'products');
       await sql`
         UPDATE products
         SET productimage = ${imageUrl}
-        WHERE productid = ${parseInt(id)} 
+        WHERE productid = ${parseInt(id)}
       `;
     }
 
     // 3. إضافة الصور الإضافية الجديدة (دون حذف القديمة)
     const additionalFiles = formData.getAll('additionalImages') as File[];
-    const uploadDir = path.join(process.cwd(), 'public/uploads/products');
     for (const file of additionalFiles) {
       if (file && file.size > 0) {
-        const uniqueAdd = `${Date.now()}-${file.name.replace(/\s/g, '')}`;
-        const addBuffer = Buffer.from(await file.arrayBuffer());
-        await writeFile(path.join(uploadDir, uniqueAdd), addBuffer);
-        const addUrl = `/uploads/products/${uniqueAdd}`;
+        const addUrl = await uploadMediaToSupabase(file, 'products');
         await sql`
           INSERT INTO productimages (productid, imagepath)
           VALUES (${parseInt(id)}, ${addUrl})
@@ -160,8 +133,6 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: 'update failed' }, { status: 500 });
   }
 }
-
-// Add this inside your existing route.ts (after imports)
 
 // GET active products (is_deleted = false)
 export async function GET() {

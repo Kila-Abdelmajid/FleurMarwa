@@ -1,8 +1,12 @@
 // app/api/product-image/route.ts
 import { NextResponse } from 'next/server';
 import sql from '@/lib/db';
-import { unlink } from 'fs/promises';
-import path from 'path';
+import { createClient } from '@supabase/supabase-js';
+
+const supabaseAdmin = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
 
 export async function DELETE(request: Request) {
   try {
@@ -25,13 +29,17 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Image not found' }, { status: 404 });
     }
 
-    // 2. Delete the physical file from server
-    const fullPath = path.join(process.cwd(), 'public', imageUrl);
-    try {
-      await unlink(fullPath);
-    } catch (fileErr) {
-      console.warn('Could not delete file:', fileErr);
-      // Don't fail the request if file already gone
+    // 2. Delete from Supabase Storage if imageUrl points to bucket "media"
+    const marker = '/storage/v1/object/public/media/';
+    const idx = imageUrl.indexOf(marker);
+    if (idx !== -1) {
+      const storagePath = decodeURIComponent(imageUrl.slice(idx + marker.length));
+      const { error: storageErr } = await supabaseAdmin.storage
+        .from('media')
+        .remove([storagePath]);
+      if (storageErr) {
+        console.warn('Could not delete from Supabase Storage:', storageErr.message);
+      }
     }
 
     return NextResponse.json({ success: true });
