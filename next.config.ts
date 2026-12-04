@@ -8,8 +8,8 @@ const ContentSecurityPolicy = `
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://client.crisp.chat;
   font-src 'self' https://fonts.gstatic.com https://client.crisp.chat;
   img-src 'self' data: blob: https:;
-  connect-src 'self' https://*.supabase.co https://client.crisp.chat https://*.crisp.chat wss://client.relay.crisp.chat wss://*.relay.crisp.chat;
-  frame-src 'self' https://game.crisp.chat https://client.crisp.chat;
+  connect-src 'self' https://*.supabase.co https://client.crisp.chat https://*.crisp.chat wss://client.relay.crisp.chat wss://*.relay.crisp.chat https://*.google.com https://*.googleapis.com https://*.gstatic.com;
+  frame-src 'self' https://game.crisp.chat https://client.crisp.chat https://www.google.com https://maps.google.com https://*.google.com;
   object-src 'none';
   base-uri 'self';
   form-action 'self';
