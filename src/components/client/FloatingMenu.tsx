@@ -8,9 +8,9 @@ const FloatingMenu = () => {
   const [isOpen, setIsOpen] = useState(false);
 
   const actions = [
-    { icon: <FaWhatsapp size={20} />, color: 'bg-[#25D366]', label: 'WhatsApp', href: 'https://wa.me/212600000000' },
-    { icon: <FaInstagram size={20} />, color: 'bg-[#E1306C]', label: 'Instagram', href: 'https://instagram.com/' },
-    { icon: <FaFacebookF size={20} />, color: 'bg-[#1877F2]', label: 'Facebook', href: 'https://facebook.com/' },
+    { icon: <FaWhatsapp size={20} />, color: 'bg-[#25D366]', label: 'WhatsApp', href: 'https://wa.me/+212662050271' },
+    { icon: <FaInstagram size={20} />, color: 'bg-[#E1306C]', label: 'Instagram', href: 'https://www.instagram.com/fleur_marwa_?avpt=a2s3N3hwMjM3cXpm' },
+    { icon: <FaFacebookF size={20} />, color: 'bg-[#1877F2]', label: 'Facebook', href: 'https://www.facebook.com/share/1GNUrajXe9/' },
   ];
 
   return (

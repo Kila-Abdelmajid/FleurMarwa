@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { FaMapMarkerAlt, FaPhone, FaEnvelope, FaClock, FaFacebook, FaInstagram, FaWhatsapp, FaTwitter, FaPaperPlane, FaCheckCircle, FaExclamationCircle } from 'react-icons/fa';
+import { FaMapMarkerAlt, FaPhone, FaEnvelope, FaClock, FaFacebook, FaInstagram, FaWhatsapp, FaPaperPlane, FaCheckCircle, FaExclamationCircle } from 'react-icons/fa';
 
 export default function Contact() {
   const [formData, setFormData] = useState({
@@ -45,10 +45,9 @@ export default function Contact() {
 
   const contactInfo = [
     { icon: <FaMapMarkerAlt />, title: 'Our Address', content: 'à côté de Salon AL AMIRATE, Av Mohamed Bahnini, Essaouira 44000, Morocco', color: 'from-blue-500 to-blue-600' },
-    { icon: <FaPhone />, title: 'Phone', content: '+212 6 57 97 25 60', color: 'from-green-500 to-green-600' },
-    { icon: <FaEnvelope />, title: 'Email', content: 'fleurMarwa@gmail.com', color: 'from-red-500 to-red-600' },
-    { icon: <FaClock />, title: 'Opening Hours', content: 'Mon - Sat: 8am – 8pm\nSunday: 9am – 6pm', color: 'from-purple-500 to-purple-600' },
-  ];
+    { icon: <FaPhone />, title: 'Phone', content: '+212 6 62 05 02 71\n +212 6 32 48 53 32', color: 'from-green-500 to-green-600' },
+    { icon: <FaEnvelope />, title: 'Email', content: 'fleurmarwa038@gmail.com', color: 'from-red-500 to-red-600' },
+    { icon: <FaClock />, title: 'Opening Hours', content: '7/7\nMon - Sun: 9am – 9pm', color: 'from-purple-500 to-purple-600' }  ];
 
   return (
     <section className="py-20 bg-gradient-to-br from-slate-50 via-white to-slate-100/60 overflow-hidden">
@@ -93,10 +92,9 @@ export default function Contact() {
                 <h4 className="font-semibold text-gray-800 mb-3">Follow Us</h4>
                 <div className="flex gap-3">
                   {[
-                    { icon: <FaFacebook />, href: '#', bg: 'bg-blue-700' },
-                    { icon: <FaInstagram />, href: '#', bg: 'bg-pink-600' },
-                    { icon: <FaWhatsapp />, href: '#', bg: 'bg-green-600' },
-                    { icon: <FaTwitter />, href: '#', bg: 'bg-sky-500' },
+                    { icon: <FaFacebook />, href: 'https://www.facebook.com/share/1GNUrajXe9/', bg: 'bg-blue-700' },
+                    { icon: <FaInstagram />, href: 'https://share.google/pbR2DfBKDkzHI6usG', bg: 'bg-pink-600' },
+                    { icon: <FaWhatsapp />, href: 'https://wa.me/+212662050271', bg: 'bg-green-600' },
                   ].map((social, i) => (
                     <a
                       key={i}

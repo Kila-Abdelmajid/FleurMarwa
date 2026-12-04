@@ -586,7 +586,7 @@ export default function ProductSection() {
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">{product.category}</span>
                         </td>
-                        <td className="px-6 py-4 font-bold text-slate-800">${product.price}</td>
+                        <td className="px-6 py-4 font-bold text-slate-800">{product.price} MAD</td>
                         <td className="px-6 py-4 text-slate-500 text-sm">{new Date(product.deletedAt).toLocaleDateString()}</td>
                         <td className="px-6 py-4">
                           {product.archivedByCategory ? (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import {
   StarIcon,
   PencilIcon,
@@ -18,7 +19,7 @@ interface ClientReview {
   userName: string;
   rating: number;
   content: string;
-  verified: boolean;      // ← added
+  verified: boolean;
   createdAt: string;
 }
 
@@ -42,42 +43,57 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
     reviewId: null,
     show: false,
   });
+
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
 
+  const isOwner = (reviewUserId: number | null) =>
+    currentUserId !== null && reviewUserId !== null && Number(reviewUserId) === Number(currentUserId);
+
   const showToast = (message: string, type: 'success' | 'error') => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
+    toastTimeoutRef.current = setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchReviews = async () => {
-    setLoading(true);
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
+  const fetchReviews = async (withLoader = true) => {
+    if (withLoader) setLoading(true);
     try {
       const res = await fetch('/api/ClientApi/clientReviews');
       if (!res.ok) throw new Error();
       const data = await res.json();
-      // Each review should have `verified` field
-      const adapted = data.map((r: any) => ({
+      const adapted: ClientReview[] = data.map((r: any) => ({
         ...r,
+        userId: r.userId !== undefined && r.userId !== null ? Number(r.userId) : null,
         content: r.title ? `${r.title}\n\n${r.content}` : r.content,
-        verified: r.verified ?? false,
+        verified: Boolean(r.verified),
       }));
-      const sorted = adapted.sort((a: ClientReview, b: ClientReview) => {
-        if (a.userId === currentUserId && b.userId !== currentUserId) return -1;
-        if (a.userId !== currentUserId && b.userId === currentUserId) return 1;
+      const sorted = adapted.sort((a, b) => {
+        const aMine = isOwner(a.userId);
+        const bMine = isOwner(b.userId);
+        if (aMine && !bMine) return -1;
+        if (!aMine && bMine) return 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
       setReviews(sorted);
+      setError('');
     } catch {
       setError('Failed to load reviews');
     } finally {
-      setLoading(false);
+      if (withLoader) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchReviews();
+    fetchReviews(true);
   }, [currentUserId]);
 
   const updateArrows = () => {
@@ -130,13 +146,13 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
         body: JSON.stringify({
           rating: addFormData.rating,
           title: '',
-          content: addFormData.content,
+          content: addFormData.content.trim(),
         }),
       });
       if (!res.ok) throw new Error();
-      await fetchReviews();
+      await fetchReviews(false);
       setAddFormData({ rating: 5, content: '' });
-      showToast('✨ Review added!', 'success');
+      showToast('Review added!', 'success');
     } catch {
       showToast('Failed to post review', 'error');
     } finally {
@@ -157,13 +173,13 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
         body: JSON.stringify({
           rating: editFormData.rating,
           title: '',
-          content: editFormData.content,
+          content: editFormData.content.trim(),
         }),
       });
       if (!res.ok) throw new Error();
-      await fetchReviews();
+      await fetchReviews(false);
       setEditingReviewId(null);
-      showToast('✅ Review updated!', 'success');
+      showToast('Review updated!', 'success');
     } catch {
       showToast('Update failed', 'error');
     } finally {
@@ -178,8 +194,8 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
         method: 'DELETE',
       });
       if (!res.ok) throw new Error();
-      await fetchReviews();
-      showToast('🗑️ Review deleted', 'success');
+      await fetchReviews(false);
+      showToast('Review deleted', 'success');
     } catch {
       showToast('Deletion failed', 'error');
     } finally {
@@ -200,18 +216,20 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
     setEditFormData({ rating: 5, content: '' });
   };
 
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
+  const getInitials = (name: string) =>
+    name
+      .trim()
+      .split(/\s+/)
       .map(part => part[0])
       .join('')
       .toUpperCase()
-      .slice(0, 2);
-  };
+      .slice(0, 2) || 'U';
 
-  const averageRating = reviews.length
-    ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
-    : '0.0';
+  const averageRatingNum = reviews.length
+    ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+    : 0;
+  const averageRating = averageRatingNum.toFixed(1);
+  const roundedStars = Math.round(averageRatingNum);
   const satisfiedPercent = reviews.length
     ? ((reviews.filter(r => r.rating >= 4).length / reviews.length) * 100).toFixed(0)
     : '0';
@@ -219,10 +237,9 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
   return (
     <section className="py-20 bg-gradient-to-br from-slate-50 via-white to-slate-100/60 overflow-hidden">
       <div className="container mx-auto px-4">
-        {/* Toast */}
         {toast && (
           <div
-            className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3 rounded-2xl shadow-2xl backdrop-blur-sm animate-in slide-in-from-bottom-5 duration-300 font-medium ${
+            className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3 rounded-2xl shadow-2xl backdrop-blur-sm duration-300 font-medium ${
               toast.type === 'success'
                 ? 'bg-emerald-600 text-white border-l-4 border-emerald-300'
                 : 'bg-rose-600 text-white border-l-4 border-rose-300'
@@ -233,7 +250,6 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
           </div>
         )}
 
-        {/* Header */}
         <div className="text-center mb-14">
           <span className="inline-block px-5 py-1.5 mb-6 text-[11px] font-bold tracking-[0.3em] uppercase bg-white/80 text-amber-600 rounded-full border border-amber-200/50 shadow-sm backdrop-blur-sm">
             Testimonials
@@ -250,13 +266,12 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
           </p>
         </div>
 
-        {/* Stats Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-16">
           <div className="bg-white/60 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 p-6 text-center border border-white/50">
             <p className="text-4xl font-bold text-gray-900 mb-2">{averageRating}</p>
             <div className="flex justify-center mb-2">
               {[...Array(5)].map((_, i) =>
-                i < parseFloat(averageRating) ? (
+                i < roundedStars ? (
                   <StarSolid key={i} className="w-5 h-5 text-amber-400" />
                 ) : (
                   <StarIcon key={i} className="w-5 h-5 text-gray-300" />
@@ -275,16 +290,15 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
           </div>
         </div>
 
-        {/* Add Review Form */}
         {currentUserId ? (
           <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-md border border-white/50 p-6 mb-12">
             <div className="text-center mb-6">
-              <h3 className="text-lg font-semibold text-gray-800">📝 Write your review</h3>
+              <h3 className="text-lg font-semibold text-gray-800">Write your review</h3>
               <div className="w-12 h-px bg-amber-400 mx-auto mt-2" />
             </div>
             <form onSubmit={handleAddSubmit} className="space-y-5">
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-2">★ Rate us</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-2">Rate us</label>
                 <div className="flex gap-2">
                   {[1, 2, 3, 4, 5].map(star => (
                     <button
@@ -295,7 +309,7 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                       onMouseLeave={() => setHoverAddStar(0)}
                       className="focus:outline-none transition-transform hover:scale-110"
                     >
-                      {(hoverAddStar >= star || addFormData.rating >= star) ? (
+                      {hoverAddStar >= star || addFormData.rating >= star ? (
                         <StarSolid className="w-7 h-7 text-amber-500 drop-shadow-md" />
                       ) : (
                         <StarIcon className="w-7 h-7 text-slate-300" />
@@ -305,7 +319,7 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">✍️ Your story</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">Your story</label>
                 <textarea
                   rows={4}
                   value={addFormData.content}
@@ -318,7 +332,11 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                   required
                 />
                 <div className="flex justify-end mt-1">
-                  <span className={`text-xs ${addFormData.content.length >= MAX_CONTENT_LENGTH ? 'text-rose-500' : 'text-slate-400'}`}>
+                  <span
+                    className={`text-xs ${
+                      addFormData.content.length >= MAX_CONTENT_LENGTH ? 'text-rose-500' : 'text-slate-400'
+                    }`}
+                  >
                     {addFormData.content.length}/{MAX_CONTENT_LENGTH}
                   </span>
                 </div>
@@ -337,12 +355,14 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
         ) : (
           <div className="bg-amber-50/50 backdrop-blur-sm border border-amber-200 rounded-xl p-5 mb-12 text-center">
             <p className="text-amber-800 font-medium">
-              🔒 <a href="/login" className="font-black underline hover:no-underline">Login</a> to share your experience.
+              <Link href="/login" className="font-black underline hover:no-underline">
+                Login
+              </Link>{' '}
+              to share your experience.
             </p>
           </div>
         )}
 
-        {/* Reviews Slider */}
         {loading && (
           <div className="flex justify-center py-16">
             <div className="w-12 h-12 border-4 border-amber-200 border-t-amber-600 rounded-full animate-spin" />
@@ -421,12 +441,16 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                             className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-amber-300 resize-none"
                           />
                           <div className="flex justify-end mt-1">
-                            <span className={`text-xs ${editFormData.content.length >= MAX_CONTENT_LENGTH ? 'text-rose-500' : 'text-slate-400'}`}>
+                            <span
+                              className={`text-xs ${
+                                editFormData.content.length >= MAX_CONTENT_LENGTH ? 'text-rose-500' : 'text-slate-400'
+                              }`}
+                            >
                               {editFormData.content.length}/{MAX_CONTENT_LENGTH}
                             </span>
                           </div>
                         </div>
-                       
+
                         <div className="flex justify-end gap-3 pt-2">
                           <button
                             onClick={() => handleUpdate(review.id)}
@@ -446,7 +470,6 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                     </div>
                   ) : (
                     <div className="p-5 flex flex-col h-full">
-                      {/* Header: avatar, name, rating */}
                       <div className="flex gap-3">
                         <div className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-sm hover:bg-amber-200 transition">
                           {getInitials(review.userName)}
@@ -455,7 +478,6 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                           <div className="flex justify-between items-start gap-2">
                             <div className="flex-1 min-w-0">
                               <p className="font-semibold text-gray-800 text-sm truncate">{review.userName}</p>
-                             
                             </div>
                             <div className="flex gap-0.5 flex-shrink-0">
                               {[...Array(5)].map((_, i) =>
@@ -467,16 +489,14 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                               )}
                             </div>
                           </div>
-                          {/* Verified badge */}
                           {review.verified && (
                             <span className="inline-block mt-1 text-[9px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
-                              ✓ Verified
+                              Verified
                             </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Content */}
                       <div className="mt-3 flex-1">
                         <div className="max-h-24 overflow-y-auto pr-1 custom-scroll">
                           <p className="text-gray-600 text-xs leading-relaxed break-words whitespace-normal">
@@ -485,7 +505,6 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                         </div>
                       </div>
 
-                      {/* Footer: date and actions */}
                       <div className="flex justify-between items-center mt-4 pt-2 border-t border-slate-100">
                         <span className="text-xs text-gray-600">
                           {new Date(review.createdAt).toLocaleDateString('en-US', {
@@ -494,7 +513,7 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
                             day: 'numeric',
                           })}
                         </span>
-                        {review.userId === currentUserId && (
+                        {isOwner(review.userId) && (
                           <div className="flex gap-3">
                             <button
                               onClick={() => startEdit(review)}
@@ -521,21 +540,25 @@ export default function ClientReviews({ currentUserId }: ClientReviewsProps) {
           </div>
         )}
 
-        {/* Empty state */}
         {!loading && reviews.length === 0 && (
           <div className="py-20 text-center bg-white/60 backdrop-blur-sm rounded-3xl border border-white/50">
             <div className="w-20 h-20 rounded-full bg-amber-100 flex items-center justify-center mx-auto mb-4">
               <StarIcon className="w-10 h-10 text-amber-400" />
             </div>
             <p className="text-gray-800 text-xl font-light">No reviews yet</p>
-            <p className="text-gray-500 mt-2">Be the first to share your experience 💬</p>
+            <p className="text-gray-500 mt-2">Be the first to share your experience</p>
           </div>
         )}
 
-        {/* Delete Confirmation Modal */}
         {deleteConfirm.show && (
-          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-lg">
+          <div
+            onClick={() => setDeleteConfirm({ reviewId: null, show: false })}
+            className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              className="bg-white rounded-xl p-5 max-w-sm w-full shadow-lg"
+            >
               <h3 className="text-lg font-bold text-gray-800 mb-2">Delete review?</h3>
               <p className="text-gray-600 text-sm mb-5">This action cannot be undone.</p>
               <div className="flex justify-end gap-3">

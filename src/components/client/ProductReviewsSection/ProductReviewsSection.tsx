@@ -1,17 +1,18 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import {
   StarIcon,
   PencilIcon,
   TrashIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  XMarkIcon,
-  CheckIcon,
 } from '@heroicons/react/24/outline';
 import { StarIcon as StarSolid } from '@heroicons/react/24/solid';
 import type { Review } from '@/types/review';
+import Toast from '@/components/ui/Toast';
 
 interface ReviewsSectionProps {
   productId: number;
@@ -30,40 +31,66 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [hoverAddStar, setHoverAddStar] = useState(0);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{ reviewId: number | null; show: boolean }>({ reviewId: null, show: false });
+  const [deleteConfirm, setDeleteConfirm] = useState<{ reviewId: number | null; show: boolean }>({
+    reviewId: null,
+    show: false,
+  });
+  const [mounted, setMounted] = useState(false);
+
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
 
+  useEffect(() => {
+    setMounted(true);
+    return () => setMounted(false);
+  }, []);
+
+  const isOwner = (reviewUserId: number | string | null | undefined) =>
+    currentUserId !== null &&
+    reviewUserId !== null &&
+    reviewUserId !== undefined &&
+    Number(reviewUserId) === Number(currentUserId);
+
   const showToast = (message: string, type: 'success' | 'error') => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
+    toastTimeoutRef.current = setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchReviews = async () => {
-    setLoading(true);
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
+  const fetchReviews = async (withLoader = true) => {
+    if (withLoader) setLoading(true);
     try {
       const res = await fetch(`/api/ClientApi/ProductReviews?productId=${productId}`);
       if (!res.ok) throw new Error();
-      const data = await res.json();
-      const sorted = data.sort((a: Review, b: Review) => {
-        if (a.userId === currentUserId && b.userId !== currentUserId) return -1;
-        if (a.userId !== currentUserId && b.userId === currentUserId) return 1;
+      const data: Review[] = await res.json();
+      const sorted = [...data].sort((a, b) => {
+        const aMine = isOwner(a.userId);
+        const bMine = isOwner(b.userId);
+        if (aMine && !bMine) return -1;
+        if (!aMine && bMine) return 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
       setReviews(sorted);
+      setError('');
     } catch {
       setError('Failed to load reviews');
     } finally {
-      setLoading(false);
+      if (withLoader) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchReviews();
+    fetchReviews(true);
   }, [productId, currentUserId]);
 
-  // Update arrow visibility
   const updateArrows = () => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -90,7 +117,7 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
     if (!scrollContainerRef.current) return;
     const firstChild = scrollContainerRef.current.children[0] as HTMLElement;
     if (!firstChild) return;
-    const itemWidth = firstChild.offsetWidth + 24; // card width + gap
+    const itemWidth = firstChild.offsetWidth + 24;
     const scrollAmount = direction === 'left' ? -itemWidth : itemWidth;
     scrollContainerRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
   };
@@ -110,12 +137,16 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
       const res = await fetch('/api/ClientApi/ProductReviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId, ...addFormData }),
+        body: JSON.stringify({
+          productId,
+          rating: addFormData.rating,
+          comment: addFormData.comment.trim(),
+        }),
       });
       if (!res.ok) throw new Error();
-      await fetchReviews();
+      await fetchReviews(false);
       setAddFormData({ rating: 5, comment: '' });
-      showToast('✨ Review added!', 'success');
+      showToast('Review added!', 'success');
     } catch {
       showToast('Failed to post review', 'error');
     } finally {
@@ -133,12 +164,15 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
       const res = await fetch(`/api/ClientApi/ProductReviews?reviewId=${reviewId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rating: editFormData.rating, comment: editFormData.comment }),
+        body: JSON.stringify({
+          rating: editFormData.rating,
+          comment: editFormData.comment.trim(),
+        }),
       });
       if (!res.ok) throw new Error();
-      await fetchReviews();
+      await fetchReviews(false);
       setEditingReviewId(null);
-      showToast('✅ Review updated!', 'success');
+      showToast('Review updated!', 'success');
     } catch {
       showToast('Update failed', 'error');
     } finally {
@@ -149,10 +183,12 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
   const handleDelete = async () => {
     if (!deleteConfirm.reviewId) return;
     try {
-      const res = await fetch(`/api/ClientApi/ProductReviews?reviewId=${deleteConfirm.reviewId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ClientApi/ProductReviews?reviewId=${deleteConfirm.reviewId}`, {
+        method: 'DELETE',
+      });
       if (!res.ok) throw new Error();
-      await fetchReviews();
-      showToast('🗑️ Review deleted', 'success');
+      await fetchReviews(false);
+      showToast('Review deleted', 'success');
     } catch {
       showToast('Deletion failed', 'error');
     } finally {
@@ -170,36 +206,60 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
     setEditFormData({ rating: 5, comment: '' });
   };
 
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
+  const getInitials = (name: string) =>
+    name
+      .trim()
+      .split(/\s+/)
       .map(part => part[0])
       .join('')
       .toUpperCase()
-      .slice(0, 2);
-  };
+      .slice(0, 2) || 'U';
 
   const averageRating = reviews.length
     ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
     : '0.0';
 
+  const deleteModal = deleteConfirm.show ? (
+    <div
+      onClick={() => setDeleteConfirm({ reviewId: null, show: false })}
+      className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[9999] flex items-center justify-center p-4"
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-slate-100"
+      >
+        <h3 className="text-lg font-bold text-gray-800 mb-2">Delete review?</h3>
+        <p className="text-gray-600 text-sm mb-6">This action cannot be undone.</p>
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setDeleteConfirm({ reviewId: null, show: false })}
+            className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 text-sm font-medium hover:bg-gray-50 transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-medium hover:bg-rose-700 transition shadow-sm"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div className="mt-20 border-t border-slate-200 pt-12">
-      {/* Toast */}
       {toast && (
-        <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3 rounded-2xl shadow-2xl backdrop-blur-sm animate-in slide-in-from-bottom-5 duration-300 font-medium ${
-            toast.type === 'success'
-              ? 'bg-emerald-600 text-white border-l-4 border-emerald-300'
-              : 'bg-rose-600 text-white border-l-4 border-rose-300'
-          }`}
-        >
-          {toast.type === 'success' ? <CheckIcon className="w-5 h-5" /> : <XMarkIcon className="w-5 h-5" />}
-          <span>{toast.message}</span>
-        </div>
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
       )}
 
-      {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-12">
         <div>
           <h2 className="text-3xl md:text-4xl font-light text-gray-800 tracking-tight">Customer Voices</h2>
@@ -212,16 +272,15 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
         </div>
       </div>
 
-      {/* Add Review Form */}
       {currentUserId ? (
         <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-md border border-white/50 p-6 mb-12">
           <div className="text-center mb-6">
-            <h3 className="text-lg font-semibold text-gray-800">📝 Write your review</h3>
+            <h3 className="text-lg font-semibold text-gray-800">Write your review</h3>
             <div className="w-12 h-px bg-amber-400 mx-auto mt-2" />
           </div>
           <form onSubmit={handleAddSubmit} className="space-y-5">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-2">★ Rate this product</label>
+              <label className="block text-xs font-semibold text-slate-500 mb-2">Rate this product</label>
               <div className="flex gap-2">
                 {[1, 2, 3, 4, 5].map(star => (
                   <button
@@ -232,7 +291,7 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                     onMouseLeave={() => setHoverAddStar(0)}
                     className="focus:outline-none transition-transform hover:scale-110"
                   >
-                    {(hoverAddStar >= star || addFormData.rating >= star) ? (
+                    {hoverAddStar >= star || addFormData.rating >= star ? (
                       <StarSolid className="w-7 h-7 text-amber-500 drop-shadow-md" />
                     ) : (
                       <StarIcon className="w-7 h-7 text-slate-300" />
@@ -242,7 +301,7 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">✍️ Your take</label>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">Your opinion</label>
               <textarea
                 rows={4}
                 value={addFormData.comment}
@@ -255,7 +314,11 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                 required
               />
               <div className="flex justify-end mt-1">
-                <span className={`text-xs ${addFormData.comment.length >= MAX_COMMENT_LENGTH ? 'text-rose-500' : 'text-slate-400'}`}>
+                <span
+                  className={`text-xs ${
+                    addFormData.comment.length >= MAX_COMMENT_LENGTH ? 'text-rose-500' : 'text-slate-400'
+                  }`}
+                >
                   {addFormData.comment.length}/{MAX_COMMENT_LENGTH}
                 </span>
               </div>
@@ -274,12 +337,14 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
       ) : (
         <div className="bg-amber-50/50 backdrop-blur-sm border border-amber-200 rounded-xl p-5 mb-12 text-center">
           <p className="text-amber-800 font-medium">
-            🔒 <a href="/login" className="font-black underline hover:no-underline">Login</a> to drop your truth.
+            <Link href="/login" className="font-black underline hover:no-underline">
+              Login
+            </Link>{' '}
+            to share your experience.
           </p>
         </div>
       )}
 
-      {/* Reviews Slider */}
       {loading && (
         <div className="flex justify-center py-16">
           <div className="w-12 h-12 border-4 border-amber-200 border-t-amber-600 rounded-full animate-spin" />
@@ -289,8 +354,8 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
 
       {!loading && reviews.length > 0 && (
         <div className="relative group">
-          {/* Left Arrow */}
           <button
+            type="button"
             onClick={() => scroll('left')}
             disabled={!canScrollLeft}
             className={`absolute -left-5 md:-left-7 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/80 backdrop-blur-md shadow-lg text-gray-700 transition-all duration-300 hover:bg-amber-500 hover:text-white hover:scale-110 focus:outline-none focus:ring-2 focus:ring-amber-400/50 ${
@@ -301,8 +366,8 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
             <ChevronLeftIcon className="w-5 h-5 md:w-6 md:h-6" />
           </button>
 
-          {/* Right Arrow */}
           <button
+            type="button"
             onClick={() => scroll('right')}
             disabled={!canScrollRight}
             className={`absolute -right-5 md:-right-7 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/80 backdrop-blur-md shadow-lg text-gray-700 transition-all duration-300 hover:bg-amber-500 hover:text-white hover:scale-110 focus:outline-none focus:ring-2 focus:ring-amber-400/50 ${
@@ -357,13 +422,18 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                           className="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-amber-300 resize-none"
                         />
                         <div className="flex justify-end mt-1">
-                          <span className={`text-xs ${editFormData.comment.length >= MAX_COMMENT_LENGTH ? 'text-rose-500' : 'text-slate-400'}`}>
+                          <span
+                            className={`text-xs ${
+                              editFormData.comment.length >= MAX_COMMENT_LENGTH ? 'text-rose-500' : 'text-slate-400'
+                            }`}
+                          >
                             {editFormData.comment.length}/{MAX_COMMENT_LENGTH}
                           </span>
                         </div>
                       </div>
                       <div className="flex justify-end gap-3 pt-2">
                         <button
+                          type="button"
                           onClick={() => handleUpdate(review.id)}
                           disabled={isSubmitting || !editFormData.comment.trim()}
                           className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-xs font-bold shadow-sm hover:shadow-md transition"
@@ -371,6 +441,7 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                           {isSubmitting ? '...' : 'Save'}
                         </button>
                         <button
+                          type="button"
                           onClick={cancelEdit}
                           className="px-4 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition"
                         >
@@ -381,7 +452,6 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                   </div>
                 ) : (
                   <div className="p-5 flex flex-col h-full">
-                    {/* Header: avatar, name, rating */}
                     <div className="flex gap-3">
                       <div className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-bold text-sm">
                         {getInitials(review.userName)}
@@ -390,7 +460,6 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                         <div className="flex justify-between items-start gap-2">
                           <div className="flex-1 min-w-0">
                             <p className="font-semibold text-gray-800 text-sm truncate">{review.userName}</p>
-                           
                           </div>
                           <div className="flex gap-0.5 flex-shrink-0">
                             {[...Array(5)].map((_, i) =>
@@ -405,7 +474,6 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                       </div>
                     </div>
 
-                    {/* Review content */}
                     <div className="mt-3 flex-1">
                       <div className="max-h-24 overflow-y-auto pr-1 custom-scroll">
                         <p className="text-gray-600 text-xs leading-relaxed break-words whitespace-normal">
@@ -414,7 +482,6 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                       </div>
                     </div>
 
-                    {/* Footer: date and actions */}
                     <div className="flex justify-between items-center mt-4 pt-2 border-t border-slate-100">
                       <span className="text-xs text-gray-500">
                         {new Date(review.createdAt).toLocaleDateString('en-US', {
@@ -423,9 +490,10 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                           day: 'numeric',
                         })}
                       </span>
-                      {review.userId === currentUserId && (
+                      {isOwner(review.userId) && (
                         <div className="flex gap-3">
                           <button
+                            type="button"
                             onClick={() => startEdit(review)}
                             className="text-emerald-600 hover:text-emerald-800 transition-colors p-1"
                             title="Edit"
@@ -433,6 +501,7 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
                             <PencilIcon className="w-5 h-5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => setDeleteConfirm({ reviewId: review.id, show: true })}
                             className="text-rose-600 hover:text-rose-800 transition-colors p-1"
                             title="Delete"
@@ -450,40 +519,17 @@ export default function ProductReviewsSection({ productId, currentUserId }: Revi
         </div>
       )}
 
-      {/* Empty state */}
       {!loading && reviews.length === 0 && (
         <div className="py-20 text-center bg-white/60 backdrop-blur-sm rounded-3xl border border-white/50">
           <div className="w-20 h-20 rounded-full bg-amber-100 flex items-center justify-center mx-auto mb-4">
             <StarIcon className="w-10 h-10 text-amber-400" />
           </div>
           <p className="text-gray-800 text-xl font-light">No reviews yet</p>
-          <p className="text-gray-500 mt-2">Be the first to share your experience 💬</p>
+          <p className="text-gray-500 mt-2">Be the first to share your experience</p>
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm.show && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl p-5 max-w-sm w-full shadow-lg">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Delete review?</h3>
-            <p className="text-gray-600 text-sm mb-5">This action cannot be undone.</p>
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setDeleteConfirm({ reviewId: null, show: false })}
-                className="px-4 py-2 rounded-lg border border-gray-200 text-gray-600 font-medium hover:bg-gray-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                className="px-4 py-2 rounded-lg bg-rose-600 text-white font-medium hover:bg-rose-700 transition"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {mounted && deleteModal ? createPortal(deleteModal, document.body) : deleteModal}
 
       <style jsx global>{`
         .custom-scroll::-webkit-scrollbar {

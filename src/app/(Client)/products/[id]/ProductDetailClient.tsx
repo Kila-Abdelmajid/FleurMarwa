@@ -19,6 +19,7 @@ import { triggerCartUpdate } from '@/lib/cartEvents';
 import { useToast } from '@/contexts/ToastContext';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { ProductImageModal } from '@/components/ProductImageModal';
+import * as cartStorage from '@/lib/cartStorage';
 
 interface ProductDetailClientProps {
   product: {
@@ -69,21 +70,34 @@ export default function ProductDetailClient({
   const handleAddToCart = async () => {
     if (!isInStock) return;
     setAdding(true);
+
     try {
-      const res = await fetch('/api/ClientApi/cart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: product.id, quantity: 1 }),
-      });
-      if (res.ok) {
-        triggerCartUpdate();
+      if (currentUserId) {
+        // Logged in user: use API
+        const res = await fetch('/api/ClientApi/cart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productId: product.id, quantity: 1 }),
+        });
+        if (!res.ok) {
+          const error = await res.json();
+          throw new Error(error.error || 'Failed to add');
+        }
         showToast(`${product.name} added to cart`, 'success');
       } else {
-        const error = await res.json();
-        showToast(error.error || 'Failed to add', 'error');
+        // Guest: store in localStorage (same as ProductCard)
+        cartStorage.addToGuestCart({
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          image: product.image,
+          stock: product.stock,
+        });
+        showToast(`${product.name} added to cart`, 'success');
       }
-    } catch {
-      showToast('Network error', 'error');
+      triggerCartUpdate();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to add', 'error');
     } finally {
       setAdding(false);
     }
@@ -107,7 +121,7 @@ export default function ProductDetailClient({
           <div className="relative">
             <div className="relative bg-white/60 backdrop-blur-lg rounded-3xl p-5 shadow-2xl border border-white/60">
               {/* Main image */}
-              <div 
+              <div
                 className="relative w-full aspect-square rounded-2xl overflow-hidden cursor-pointer group"
                 onClick={() => openLightbox(0)}
               >
@@ -124,7 +138,6 @@ export default function ProductDetailClient({
                     Click to enlarge
                   </span>
                 </div>
-               
               </div>
 
               {/* Thumbnails */}
@@ -229,22 +242,22 @@ export default function ProductDetailClient({
                   </>
                 ) : (
                   <>
-                    <HeartIcon className="w-5 h-12 group-hover:text-rose-500 transition-colors" />
+                    <HeartIcon className="w-5 h-5 group-hover:text-rose-500 transition-colors" />
                     <span className="text-sm font-medium">Save to Favorites</span>
                   </>
                 )}
               </button>
             </div>
 
-            {/* Shipping & Warranty */}
+            {/* Floral Care & Delivery */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div className="flex items-center p-4 rounded-2xl bg-white/70 backdrop-blur-sm border border-white/60 shadow-md transition-all hover:shadow-lg">
                 <div className="p-2 rounded-full bg-amber-100 mr-4">
                   <TruckIcon className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-slate-800">Free Delivery</h4>
-                  <p className="text-xs text-slate-500">On orders over 200 DH</p>
+                  <h4 className="text-sm font-bold text-slate-800">Local Delivery</h4>
+                  <p className="text-xs text-slate-500">Delivered with care</p>
                 </div>
               </div>
               <div className="flex items-center p-4 rounded-2xl bg-white/70 backdrop-blur-sm border border-white/60 shadow-md transition-all hover:shadow-lg">
@@ -252,8 +265,8 @@ export default function ProductDetailClient({
                   <ShieldCheckIcon className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-slate-800">3 month Warranty</h4>
-                  <p className="text-xs text-slate-500">Official brand coverage</p>
+                  <h4 className="text-sm font-bold text-slate-800">Freshness Guarantee</h4>
+                  <p className="text-xs text-slate-500">Handpicked &amp; well-kept flowers</p>
                 </div>
               </div>
             </div>
