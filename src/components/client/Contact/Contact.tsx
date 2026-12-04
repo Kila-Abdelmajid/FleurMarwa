@@ -1,7 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
-import { FaMapMarkerAlt, FaPhone, FaEnvelope, FaClock, FaFacebook, FaInstagram, FaWhatsapp, FaPaperPlane, FaCheckCircle, FaExclamationCircle } from 'react-icons/fa';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  FaMapMarkerAlt,
+  FaPhone,
+  FaEnvelope,
+  FaClock,
+  FaFacebook,
+  FaInstagram,
+  FaWhatsapp,
+  FaPaperPlane,
+} from 'react-icons/fa';
+import Toast from '@/components/ui/Toast';
 
 export default function Contact() {
   const [formData, setFormData] = useState({
@@ -13,8 +23,23 @@ export default function Contact() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+  const showToast = (type: 'success' | 'error', message: string) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToast({ type, message });
+    toastTimeoutRef.current = setTimeout(() => setToast(null), 5000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
@@ -33,24 +58,56 @@ export default function Contact() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send');
 
-      setToast({ type: 'success', message: 'Message sent successfully! We’ll reply soon.' });
+      showToast('success', 'Message sent successfully! We’ll reply soon.');
       setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
     } catch (err: any) {
-      setToast({ type: 'error', message: err.message || 'Something went wrong. Please try again.' });
+      showToast('error', err.message || 'Something went wrong. Please try again.');
     } finally {
       setIsSubmitting(false);
-      setTimeout(() => setToast(null), 5000);
     }
   };
 
   const contactInfo = [
-    { icon: <FaMapMarkerAlt />, title: 'Our Address', content: 'à côté de Salon AL AMIRATE, Av Mohamed Bahnini, Essaouira 44000, Morocco', color: 'from-blue-500 to-blue-600' },
-    { icon: <FaPhone />, title: 'Phone', content: '+212 6 62 05 02 71\n +212 6 32 48 53 32', color: 'from-green-500 to-green-600' },
-    { icon: <FaEnvelope />, title: 'Email', content: 'fleurmarwa038@gmail.com', color: 'from-red-500 to-red-600' },
-    { icon: <FaClock />, title: 'Opening Hours', content: '7/7\nMon - Sun: 9am – 9pm', color: 'from-purple-500 to-purple-600' }  ];
+    {
+      icon: <FaMapMarkerAlt />,
+      title: 'Our Address',
+      content: 'à côté de Salon AL AMIRATE, Av Mohamed Bahnini, Essaouira 44000, Morocco',
+      color: 'from-blue-500 to-blue-600',
+    },
+    {
+      icon: <FaPhone />,
+      title: 'Phone',
+      content: '+212 6 62 05 02 71\n +212 6 32 48 53 32',
+      color: 'from-green-500 to-green-600',
+    },
+    {
+      icon: <FaEnvelope />,
+      title: 'Email',
+      content: 'fleurmarwa038@gmail.com',
+      color: 'from-red-500 to-red-600',
+    },
+    {
+      icon: <FaClock />,
+      title: 'Opening Hours',
+      content: '7/7\nMon - Sun: 9am – 9pm',
+      color: 'from-purple-500 to-purple-600',
+    },
+  ];
 
   return (
-    <section className="py-20 bg-gradient-to-br from-slate-50 via-white to-slate-100/60 overflow-hidden">
+    <section
+      id="contact"
+      className="py-20 bg-gradient-to-br from-slate-50 via-white to-slate-100/60 overflow-hidden"
+    >
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          duration={5000}
+          onClose={() => setToast(null)}
+        />
+      )}
+
       <div className="container mx-auto px-4 max-w-7xl">
         {/* Header – same style as product section */}
         <div className="text-center mb-16">
@@ -77,8 +134,13 @@ export default function Contact() {
               <h3 className="text-2xl font-light text-gray-800 mb-6">Contact Information</h3>
               <div className="grid sm:grid-cols-2 gap-6 mb-8">
                 {contactInfo.map((item, idx) => (
-                  <div key={idx} className="flex gap-4 items-start p-4 rounded-xl bg-white/50 hover:shadow-md transition border border-white/50">
-                    <div className={`w-12 h-12 rounded-full bg-gradient-to-br ${item.color} flex items-center justify-center text-white text-xl shadow-md`}>
+                  <div
+                    key={idx}
+                    className="flex gap-4 items-start p-4 rounded-xl bg-white/50 hover:shadow-md transition border border-white/50"
+                  >
+                    <div
+                      className={`w-12 h-12 rounded-full bg-gradient-to-br ${item.color} flex items-center justify-center text-white text-xl shadow-md flex-shrink-0`}
+                    >
                       {item.icon}
                     </div>
                     <div>
@@ -92,13 +154,27 @@ export default function Contact() {
                 <h4 className="font-semibold text-gray-800 mb-3">Follow Us</h4>
                 <div className="flex gap-3">
                   {[
-                    { icon: <FaFacebook />, href: 'https://www.facebook.com/share/1GNUrajXe9/', bg: 'bg-blue-700' },
-                    { icon: <FaInstagram />, href: 'https://share.google/pbR2DfBKDkzHI6usG', bg: 'bg-pink-600' },
-                    { icon: <FaWhatsapp />, href: 'https://wa.me/+212662050271', bg: 'bg-green-600' },
+                    {
+                      icon: <FaFacebook />,
+                      href: 'https://www.facebook.com/share/1GNUrajXe9/',
+                      bg: 'bg-blue-700',
+                    },
+                    {
+                      icon: <FaInstagram />,
+                      href: 'https://share.google/pbR2DfBKDkzHI6usG',
+                      bg: 'bg-pink-600',
+                    },
+                    {
+                      icon: <FaWhatsapp />,
+                      href: 'https://wa.me/+212662050271',
+                      bg: 'bg-green-600',
+                    },
                   ].map((social, i) => (
                     <a
                       key={i}
                       href={social.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className={`w-10 h-10 rounded-full ${social.bg} flex items-center justify-center text-white hover:scale-110 transition duration-300 shadow-md`}
                     >
                       {social.icon}
@@ -123,7 +199,9 @@ export default function Contact() {
               </div>
               <div className="p-5">
                 <h4 className="font-semibold text-gray-800">Find us easily</h4>
-                <p className="text-gray-600 text-sm">Our shop is centrally located in Essaouira, easy to reach.</p>
+                <p className="text-gray-600 text-sm">
+                  Our shop is centrally located in Essaouira, easy to reach.
+                </p>
               </div>
             </div>
           </div>
@@ -131,18 +209,6 @@ export default function Contact() {
           {/* Right Side – Contact Form (glass card) */}
           <div className="bg-white/60 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 border border-white/50 p-6 md:p-8">
             <h3 className="text-2xl font-light text-gray-800 mb-6">Send us a message</h3>
-            {toast && (
-              <div
-                className={`mb-6 p-4 rounded-xl flex items-center gap-3 ${
-                  toast.type === 'success'
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-rose-50 text-rose-700 border border-rose-200'
-                }`}
-              >
-                {toast.type === 'success' ? <FaCheckCircle className="w-5 h-5" /> : <FaExclamationCircle className="w-5 h-5" />}
-                <span className="text-sm">{toast.message}</span>
-              </div>
-            )}
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
@@ -209,7 +275,9 @@ export default function Contact() {
                   placeholder="Tell us about your project or any questions..."
                   maxLength={1000}
                 />
-                <div className="text-right text-xs text-gray-400 mt-1">{formData.message.length}/1000</div>
+                <div className="text-right text-xs text-gray-400 mt-1">
+                  {formData.message.length}/1000
+                </div>
               </div>
               <button
                 type="submit"
@@ -223,22 +291,41 @@ export default function Contact() {
                 )}
                 {isSubmitting ? 'Sending...' : 'Send Message'}
               </button>
-              <p className="text-xs text-gray-400 text-center">By submitting, you accept our privacy policy. We never share your data.</p>
+              <p className="text-xs text-gray-400 text-center">
+                By submitting, you accept our privacy policy. We never share your data.
+              </p>
             </form>
           </div>
         </div>
 
         {/* FAQ Section – glass cards */}
         <div className="mt-16 bg-white/60 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 border border-white/50 p-8">
-          <h3 className="text-2xl font-light text-gray-800 text-center mb-8">Frequently Asked Questions</h3>
+          <h3 className="text-2xl font-light text-gray-800 text-center mb-8">
+            Frequently Asked Questions
+          </h3>
           <div className="grid md:grid-cols-2 gap-6">
             {[
-              { q: 'What are delivery times?', a: 'Express delivery within 24h in Essaouira. Other cities: 48–72h.' },
-              { q: 'Can I personalize my bouquet?', a: 'Absolutely! Our florists create custom arrangements based on your wishes.' },
-              { q: 'Do you accept online orders?', a: 'Yes, online orders 24/7.' },
-              { q: 'Do you offer event services?', a: 'We decorate weddings, birthdays, and corporate events. Contact us for a quote.' },
+              {
+                q: 'What are delivery times?',
+                a: 'Express delivery within 24h in Essaouira. Other cities: 48–72h.',
+              },
+              {
+                q: 'Can I personalize my bouquet?',
+                a: 'Absolutely! Our florists create custom arrangements based on your wishes.',
+              },
+              {
+                q: 'Do you accept online orders?',
+                a: 'Yes, online orders 24/7.',
+              },
+              {
+                q: 'Do you offer event services?',
+                a: 'We decorate weddings, birthdays, and corporate events. Contact us for a quote.',
+              },
             ].map((faq, i) => (
-              <div key={i} className="border border-white/50 rounded-xl p-5 hover:shadow-md transition bg-white/30">
+              <div
+                key={i}
+                className="border border-white/50 rounded-xl p-5 hover:shadow-md transition bg-white/30"
+              >
                 <h4 className="font-semibold text-gray-800 mb-2">{faq.q}</h4>
                 <p className="text-gray-600 text-sm">{faq.a}</p>
               </div>
